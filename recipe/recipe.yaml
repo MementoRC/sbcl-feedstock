@@ -130,6 +130,40 @@ tests:
 
   - files:
       recipe:
+        - tests/asdf-probe/asdf-probe.asd
+        - tests/asdf-probe/asdf-probe.lisp
+        - tests/asdf-probe-check.lisp
+        - tests/asdf-probe-control.lisp
+    script:
+      - if: unix
+        then:
+          - mkdir -p "$PREFIX/share/common-lisp/source/asdf-probe"
+          - cp tests/asdf-probe/asdf-probe.asd tests/asdf-probe/asdf-probe.lisp "$PREFIX/share/common-lisp/source/asdf-probe/"
+        else:
+          - if not exist "%PREFIX%\\share\\common-lisp\\source\\asdf-probe" mkdir "%PREFIX%\\share\\common-lisp\\source\\asdf-probe"
+          - copy tests\\asdf-probe\\asdf-probe.asd "%PREFIX%\\share\\common-lisp\\source\\asdf-probe\\"
+          - copy tests\\asdf-probe\\asdf-probe.lisp "%PREFIX%\\share\\common-lisp\\source\\asdf-probe\\"
+      - if: target_platform == "linux-riscv64"
+        then: sbcl_run="qemu-execve-riscv64 $PREFIX/bin/sbcl"
+      - if: unix and target_platform != "linux-riscv64"
+        then: sbcl_run=sbcl
+      - if: unix
+        then: $sbcl_run --noinform --non-interactive --no-userinit --load tests/asdf-probe-check.lisp
+        else: sbcl --noinform --non-interactive --no-userinit --load tests/asdf-probe-check.lisp
+      - if: unix
+        then: env -u CL_SOURCE_REGISTRY $sbcl_run --noinform --non-interactive --no-userinit --load tests/asdf-probe-control.lisp
+        else:
+          - set "CL_SOURCE_REGISTRY="
+          - sbcl --noinform --non-interactive --no-userinit --load tests/asdf-probe-control.lisp
+    requirements:
+      build:
+        - if: target_platform == "linux-riscv64"
+          then:
+            - qemu-execve-riscv64
+            - sysroot_linux-riscv64
+
+  - files:
+      recipe:
         - tests/save-core-probe.lisp
         - tests/save-core-write.lisp
         - tests/save-exe-write.lisp
@@ -164,6 +198,12 @@ about:
     library path, which resolves to the environment's lib directory when the
     executable is placed in the environment's bin directory. Elsewhere, add
     $CONDA_PREFIX/lib to LD_LIBRARY_PATH (Linux) or DYLD_FALLBACK_LIBRARY_PATH (macOS).
+
+    Common Lisp libraries installed under $CONDA_PREFIX/share/common-lisp/source/ are
+    found by ASDF in activated environments. Activation prepends that tree to
+    CL_SOURCE_REGISTRY; when the variable is unset or empty it also keeps ASDF's
+    default configuration, an existing value keeps its own inherit choice, and a
+    value in s-expression form is left unchanged.
   documentation: http://www.sbcl.org/manual/index.html
   license_file:
     - COPYING
